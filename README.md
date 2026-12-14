@@ -1,0 +1,49 @@
+# Paperplane PDF Text Editor
+
+A browser-based PDF text editor for making simple text changes. PDF files are read, rendered, and exported locally in the browser; this app does not upload documents to a server.
+
+## Requirements
+
+- Node.js 18 or newer
+- npm
+
+## Run locally
+
+```sh
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite. Choose or drop a PDF, click a text run, edit its content or basic styling, then use **Apply changes** and **Download PDF**.
+
+## Build and preview
+
+```sh
+npm run build
+npm run preview
+```
+
+The static site is generated in `dist/`.
+
+## Deploy
+
+### Cloudflare Pages
+
+Create a Pages project from this repository and set:
+
+- Build command: `npm run build`
+- Build output directory: `dist`
+
+### GitHub Pages
+
+The included GitHub Actions workflow deploys the `main` branch on every push. In the repository settings, set **Pages → Build and deployment → Source** to **GitHub Actions**. The build uses `/paperplanepdf/` as Vite's base path. For a differently named repository, update the `VITE_BASE_PATH` in `.github/workflows/deploy.yml`.
+
+## Version 1 limits
+
+- The editor replaces text by painting a white rectangle over the original and drawing new text. It does not remove original text from a PDF's content stream, and the original text may remain recoverable by copying/searching the document.
+- Existing embedded fonts are not extracted for reuse. Helvetica, Times, and Courier variants use pdf-lib's standard fonts; other fonts fall back to the bundled Roboto family. The app warns when it detects a substitution.
+- Replacement font metrics and color are approximations. The cover is white and may not blend with colored or textured backgrounds. Long text stays on one line and can overlap nearby content.
+- Scanned/image-only documents have no selectable text. Password-protected PDFs cannot be opened. Complex scripts are unsupported; Latin text is the intended scope.
+- Latin characters supported by the selected font can be edited. Missing glyphs produce a clear export error.
+
+All document processing happens on the user's device. A static host serves only the application files.
