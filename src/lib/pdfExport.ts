@@ -1,5 +1,5 @@
 import { PDFDocument, rgb } from "pdf-lib";
-import type { ExtractedText, TextEdit } from "../types";
+import type { ExtractedText, TextEdit, Watermark } from "../types";
 import { matchFont } from "./fontMatch";
 
 export interface ExportResult {
@@ -10,7 +10,8 @@ export interface ExportResult {
 export async function exportPdf(
   sourceBytes: Uint8Array,
   edits: Map<string, TextEdit>,
-  textById: Map<string, ExtractedText>
+  textById: Map<string, ExtractedText>,
+  watermarks: Map<number, Watermark>
 ): Promise<ExportResult> {
   let document: PDFDocument;
   try {
@@ -59,6 +60,23 @@ export async function exportPdf(
     if (fontChoice.font.widthOfTextAtSize(edit.text, fontSize) > original.width) {
       warnings.add(`“${edit.text}” is wider than the original text area and may overlap nearby content.`);
     }
+  }
+
+  for (const [pageIndex, watermark] of watermarks) {
+    const page = pages[pageIndex];
+    if (!page) continue;
+    const image = watermark.mimeType === "image/png"
+      ? await document.embedPng(watermark.imageBytes)
+      : await document.embedJpg(watermark.imageBytes);
+    const width = page.getWidth() * watermark.widthRatio;
+    const height = width * watermark.pixelHeight / watermark.pixelWidth;
+    page.drawImage(image, {
+      x: watermark.x,
+      y: page.getHeight() - watermark.y - height,
+      width,
+      height,
+      opacity: watermark.opacity
+    });
   }
 
   return { bytes: await document.save(), warnings: [...warnings] };

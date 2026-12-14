@@ -32,5 +32,6 @@ export function viewerMarkup(): string {
       </section>
       <aside class="settings-panel" id="settings-panel" aria-label="Text settings"></aside>
     </main>
-    <input id="file-input" type="file" accept="application/pdf,.pdf" hidden />`;
+    <input id="file-input" type="file" accept="application/pdf,.pdf" hidden />
+    <input id="watermark-file-input" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden />`;
 }

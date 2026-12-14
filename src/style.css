@@ -76,6 +76,9 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .edit-overlay-layer { z-index: 2; pointer-events: none; }
 .edited-text-preview { position: absolute; display: flex; align-items: flex-start; white-space: pre; overflow: visible; background: #fff; line-height: 1.12; pointer-events: none; }
 .inline-edit-input { pointer-events: auto; position: absolute; box-sizing: border-box; border: 1px solid #715fe9; border-radius: 2px; padding: 0 2px; outline: 2px solid #715fe92a; background: #fff; line-height: 1.15; white-space: pre; }
+.watermark-preview { position: absolute; z-index: 3; border: 1px dashed #705fe7a8; pointer-events: auto; cursor: grab; touch-action: none; user-select: none; }
+.watermark-preview.is-dragging { cursor: grabbing; }
+.watermark-preview img { display: block; width: 100%; height: auto; pointer-events: none; user-select: none; }
 .privacy-note { position: absolute; left: 0; right: 0; bottom: 0; height: 36px; display: flex; align-items: center; justify-content: center; gap: 7px; background: #f1f2f5e8; color: #8a929d; font-size: 10px; }
 .privacy-lock { font-size: 14px; color: #6ea588; }
 .settings-panel { background: white; border-left: 1px solid var(--line); min-width: 0; overflow-y: auto; }
@@ -115,6 +118,24 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .panel-actions .button { height: 36px; font-size: 11px; }
 .inline-warning, .font-warning, .overflow-warning { font-size: 10px; line-height: 1.55; padding: 9px 10px; border-radius: 6px; margin-top: 9px; color: #8b6820; background: #fff8e9; border: 1px solid #f2e7c8; }
 .font-warning { color: #715826; }
+.watermark-panel { min-height: 100%; }
+.watermark-page-label { color: #a0a6af; font-size: 9px; font-weight: 700; letter-spacing: .08em; }
+.watermark-heading { color: #343a44; font: 700 16px "Segoe UI", sans-serif; margin: 7px 0 18px; }
+.watermark-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 18px 8px; border: 1px dashed #dedfe6; border-radius: 9px; background: #fcfcfd; }
+.watermark-empty-icon { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; color: #796ce0; background: #f0eeff; font-size: 10px; font-weight: 700; letter-spacing: .04em; }
+.watermark-empty p { margin: 12px 0; color: #78818d; font-size: 11px; }
+.watermark-empty .button { height: 34px; font-size: 10px; }
+.watermark-tip { margin: 15px 0; color: #818995; font-size: 10px; line-height: 1.65; }
+.watermark-logo-card { border: 1px solid #e8e9ee; border-radius: 9px; padding: 10px; background: #fcfcfd; }
+.watermark-logo-preview { height: 90px; display: grid; place-items: center; overflow: hidden; border-radius: 6px; background-color: #fff; background-image: linear-gradient(45deg, #f1f2f4 25%, transparent 25%), linear-gradient(-45deg, #f1f2f4 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #f1f2f4 75%), linear-gradient(-45deg, transparent 75%, #f1f2f4 75%); background-size: 12px 12px; background-position: 0 0, 0 6px, 6px -6px, -6px 0; }
+.watermark-logo-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.watermark-logo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 8px 0; color: #69727e; font-size: 10px; }
+.replace-logo-button { width: 100%; height: 31px; font-size: 10px; }
+.watermark-control { display: block; margin-top: 21px; }
+.watermark-control-label { display: flex; justify-content: space-between; color: #68717d; font-size: 10px; margin-bottom: 8px; }
+.watermark-control-label strong { color: #454d58; font-weight: 700; }
+.watermark-control input { width: 100%; accent-color: var(--purple); }
+.remove-watermark { width: 100%; margin-top: 8px; height: 34px; font-size: 10px; color: #9a514d; }
 .empty-state { margin: auto; max-width: 380px; text-align: center; padding: 30px; transform: translateY(-12px); }
 .empty-state h1 { font: 800 22px "Segoe UI", sans-serif; letter-spacing: -.7px; margin: 22px 0 7px; color: #313640; }
 .empty-state p { margin: 0 0 19px; font-size: 12px; color: #828a95; }
@@ -164,5 +185,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .brand { gap: 6px; font-size: 13px; }
   .topbar-actions { gap: 3px; }
   .topbar-actions .button { padding: 0 7px; }
+  .topbar-actions #upload-button, .topbar-actions #watermark-button, .topbar-actions #reset-all-button, .topbar-actions #download-button { width: 32px; padding: 0; font-size: 0; }
+  .topbar-actions .button-icon { font-size: 16px; margin: 0; }
   .toolbar-divider, #zoom-out, #zoom-in { display: none; }
 }

@@ -40,5 +40,18 @@ export interface TextEdit {
   italic: boolean;
 }
 
+export interface Watermark {
+  imageBytes: Uint8Array;
+  mimeType: "image/png" | "image/jpeg";
+  previewUrl: string;
+  fileName: string;
+  pixelWidth: number;
+  pixelHeight: number;
+  x: number;
+  y: number;
+  widthRatio: number;
+  opacity: number;
+}
+
 export type PdfTextItem = TextItem;
 export type PdfTextStyle = TextStyle;

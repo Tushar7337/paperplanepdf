@@ -4,10 +4,11 @@ import { renderTextLayer } from "./components/TextLayer";
 import { toolbarMarkup } from "./components/Toolbar";
 import { renderThumbnails } from "./components/Thumbnails";
 import { viewerMarkup } from "./components/Viewer";
+import { watermarkPanelMarkup } from "./components/WatermarkPanel";
 import { exportPdf } from "./lib/pdfExport";
 import { renderPage, loadPdf } from "./lib/pdfRender";
 import { containsComplexScript } from "./lib/textExtract";
-import type { ExtractedText, PdfDocumentState, TextEdit } from "./types";
+import type { ExtractedText, PdfDocumentState, TextEdit, Watermark } from "./types";
 
 const root = document.querySelector<HTMLDivElement>("#app");
 if (!root) throw new Error("App root element is missing.");
@@ -29,11 +30,20 @@ const emptyState = $("#empty-state");
 const loadingState = $("#loading-state");
 const viewerScroll = $("#viewer-scroll");
 const toast = $("#toast");
+const settingsPanel = $("#settings-panel");
+const watermarkFileInput = $("#watermark-file-input") as HTMLInputElement;
 const edits = new Map<string, TextEdit>();
-const undoStack: Map<string, TextEdit>[] = [];
+const watermarks = new Map<number, Watermark>();
+const watermarkUrls = new Set<string>();
+interface UndoState {
+  edits: Map<string, TextEdit>;
+  watermarks: Map<number, Watermark>;
+}
+const undoStack: UndoState[] = [];
 let documentState: PdfDocumentState | null = null;
 let currentPage = 0;
 let selectedId: string | null = null;
+let watermarkSelected = false;
 let zoom = 1;
 let toastTimer = 0;
 
@@ -69,13 +79,18 @@ async function openFile(file: File | undefined): Promise<void> {
   $("#upload-button").setAttribute("disabled", "true");
   try {
     const loaded = await loadPdf(file);
+    releaseWatermarkUrls();
     documentState = loaded;
     currentPage = 0;
     selectedId = null;
+    watermarkSelected = false;
     edits.clear();
+    watermarks.clear();
     undoStack.length = 0;
+    updateUndoButton();
     $("#page-count").textContent = `${loaded.pdf.numPages}`;
     $("#download-button").removeAttribute("disabled");
+    $("#watermark-button").removeAttribute("disabled");
     $("#undo-button").setAttribute("disabled", "true");
     $("#page-count").setAttribute("aria-label", `${loaded.pdf.numPages} pages`);
     $("#empty-state").classList.add("hidden");
@@ -88,8 +103,13 @@ async function openFile(file: File | undefined): Promise<void> {
     }
   } catch (error) {
     documentState = null;
+    releaseWatermarkUrls();
+    watermarks.clear();
+    undoStack.length = 0;
+    updateUndoButton();
     setBusy(false);
     $("#download-button").setAttribute("disabled", "true");
+    $("#watermark-button").setAttribute("disabled", "true");
     $("#undo-button").setAttribute("disabled", "true");
     $("#reset-all-button").setAttribute("disabled", "true");
     $("#thumbnails").replaceChildren();
@@ -117,16 +137,18 @@ async function refreshViewer(): Promise<void> {
   }
   const scale = zoom;
   renderTextLayer(textLayer, pageData.text, scale, selectedId, edits, selectText);
+  overlayLayer.replaceChildren();
+  renderWatermarkPreview(watermarks.get(currentPage));
   renderEditedText(pageData.text, scale);
   $("#page-indicator").textContent = `Page ${currentPage + 1} of ${documentState.pdf.numPages}`;
   $("#prev-page").toggleAttribute("disabled", currentPage === 0);
   $("#next-page").toggleAttribute("disabled", currentPage >= documentState.pdf.numPages - 1);
   $("#zoom-value").textContent = `${Math.round(zoom * 100)}%`;
-  $("#settings-panel").innerHTML = editorMarkup(selectedText(), selectedId ? edits.get(selectedId) : undefined);
-  bindEditor();
+  renderSettingsPanel();
   await renderThumbnails($("#thumbnails"), documentState.pages, currentPage, (index) => {
     currentPage = index;
     selectedId = null;
+    watermarkSelected = false;
     void refreshViewer();
   });
   $("#page-count").textContent = String(documentState.pdf.numPages);
@@ -134,11 +156,93 @@ async function refreshViewer(): Promise<void> {
 
 function selectText(id: string): void {
   selectedId = id;
+  watermarkSelected = false;
   void refreshViewer();
 }
 
+function renderSettingsPanel(): void {
+  const text = selectedText();
+  if (text && !watermarkSelected) {
+    settingsPanel.innerHTML = editorMarkup(text, edits.get(text.id));
+    bindEditor();
+    return;
+  }
+  settingsPanel.innerHTML = watermarkPanelMarkup(
+    currentPage,
+    documentState?.pdf.numPages || 0,
+    watermarks.get(currentPage)
+  );
+  bindWatermarkEditor();
+}
+
+function renderWatermarkPreview(watermark: Watermark | undefined): void {
+  overlayLayer.querySelector(".watermark-preview")?.remove();
+  if (!watermark || !documentState) return;
+  const pageData = documentState.pages[currentPage];
+  const viewport = pageData.page.getViewport({ scale: 1 });
+  const width = viewport.width * watermark.widthRatio;
+  const height = width * watermark.pixelHeight / watermark.pixelWidth;
+  const preview = document.createElement("div");
+  preview.className = "watermark-preview";
+  preview.style.left = `${watermark.x * zoom}px`;
+  preview.style.top = `${watermark.y * zoom}px`;
+  preview.style.width = `${width * zoom}px`;
+  preview.style.height = `${height * zoom}px`;
+  preview.style.opacity = String(watermark.opacity);
+  preview.setAttribute("aria-label", `Company logo watermark: ${watermark.fileName}. Drag to position.`);
+
+  const image = document.createElement("img");
+  image.src = watermark.previewUrl;
+  image.alt = "Company logo watermark";
+  image.draggable = false;
+  preview.append(image);
+
+  preview.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    selectedId = null;
+    watermarkSelected = true;
+    overlayLayer.querySelector(".inline-edit-input")?.remove();
+    renderTextLayer(textLayer, pageData.text, zoom, null, edits, selectText);
+    const pointerStartX = event.clientX;
+    const pointerStartY = event.clientY;
+    const startX = watermark.x;
+    const startY = watermark.y;
+    let historySaved = false;
+    const move = (moveEvent: PointerEvent): void => {
+      if (moveEvent.pointerId !== event.pointerId) return;
+      if (!historySaved) {
+        saveUndoState();
+        historySaved = true;
+      }
+      const current = watermarks.get(currentPage);
+      if (!current || !documentState) return;
+      const pageViewport = documentState.pages[currentPage].page.getViewport({ scale: 1 });
+      const imageWidth = pageViewport.width * current.widthRatio;
+      const imageHeight = imageWidth * current.pixelHeight / current.pixelWidth;
+      const x = clamp(startX + (moveEvent.clientX - pointerStartX) / zoom, 0, pageViewport.width - imageWidth);
+      const y = clamp(startY + (moveEvent.clientY - pointerStartY) / zoom, 0, pageViewport.height - imageHeight);
+      watermarks.set(currentPage, { ...current, x, y });
+      preview.style.left = `${x * zoom}px`;
+      preview.style.top = `${y * zoom}px`;
+      preview.classList.add("is-dragging");
+    };
+    const finish = (upEvent: PointerEvent): void => {
+      if (upEvent.pointerId !== event.pointerId) return;
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", finish);
+      preview.classList.remove("is-dragging");
+      if (historySaved) updateUndoButton();
+      renderSettingsPanel();
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", finish);
+  });
+
+  overlayLayer.append(preview);
+}
+
 function renderEditedText(texts: ExtractedText[], scale: number): void {
-  overlayLayer.replaceChildren();
   for (const text of texts) {
     const edit = edits.get(text.id);
     if (!edit) continue;
@@ -156,6 +260,150 @@ function renderEditedText(texts: ExtractedText[], scale: number): void {
     display.style.fontStyle = edit.italic ? "italic" : "normal";
     overlayLayer.append(display);
   }
+}
+
+function bindWatermarkEditor(): void {
+  const openImagePicker = (): void => watermarkFileInput.click();
+  document.querySelector("#add-watermark")?.addEventListener("click", openImagePicker);
+  document.querySelector("#replace-watermark")?.addEventListener("click", openImagePicker);
+
+  const watermark = watermarks.get(currentPage);
+  const sizeInput = document.querySelector<HTMLInputElement>("#watermark-size");
+  const opacityInput = document.querySelector<HTMLInputElement>("#watermark-opacity");
+  if (watermark && documentState && sizeInput && opacityInput) {
+    let historySaved = false;
+    const updateHistory = (): void => {
+      if (!historySaved) {
+        saveUndoState();
+        historySaved = true;
+      }
+    };
+    const finishHistory = (): void => {
+      historySaved = false;
+    };
+    const pageViewport = documentState.pages[currentPage].page.getViewport({ scale: 1 });
+    const updatePreviewAndPanel = (): void => {
+      renderWatermarkPreview(watermarks.get(currentPage));
+      updateUndoButton();
+    };
+
+    sizeInput.addEventListener("input", () => {
+      updateHistory();
+      const current = watermarks.get(currentPage);
+      if (!current) return;
+      const oldWidth = pageViewport.width * current.widthRatio;
+      const oldHeight = oldWidth * current.pixelHeight / current.pixelWidth;
+      const nextRatio = Number(sizeInput.value) / 100;
+      const nextWidth = pageViewport.width * nextRatio;
+      const nextHeight = nextWidth * current.pixelHeight / current.pixelWidth;
+      watermarks.set(currentPage, {
+        ...current,
+        widthRatio: nextRatio,
+        x: clamp(current.x + oldWidth / 2 - nextWidth / 2, 0, pageViewport.width - nextWidth),
+        y: clamp(current.y + oldHeight / 2 - nextHeight / 2, 0, pageViewport.height - nextHeight)
+      });
+      $("#watermark-size-value").textContent = `${Math.round(nextRatio * 100)}%`;
+      updatePreviewAndPanel();
+    });
+    opacityInput.addEventListener("input", () => {
+      updateHistory();
+      const current = watermarks.get(currentPage);
+      if (!current) return;
+      const opacity = Number(opacityInput.value) / 100;
+      watermarks.set(currentPage, { ...current, opacity });
+      $("#watermark-opacity-value").textContent = `${Math.round(opacity * 100)}%`;
+      updatePreviewAndPanel();
+    });
+    sizeInput.addEventListener("change", finishHistory);
+    opacityInput.addEventListener("change", finishHistory);
+  }
+
+  document.querySelector("#remove-watermark")?.addEventListener("click", () => {
+    if (!watermarks.has(currentPage)) return;
+    saveUndoState();
+    watermarks.delete(currentPage);
+    watermarkSelected = false;
+    updateUndoButton();
+    void refreshViewer();
+    showToast(`Removed watermark from page ${currentPage + 1}.`, "success");
+  });
+}
+
+async function addOrReplaceWatermark(file: File | undefined): Promise<void> {
+  if (!file || !documentState) return;
+  const extension = file.name.toLowerCase().split(".").pop();
+  const mimeType = file.type === "image/png" || extension === "png"
+    ? "image/png"
+    : file.type === "image/jpeg" || extension === "jpg" || extension === "jpeg"
+      ? "image/jpeg"
+      : null;
+  if (!mimeType) {
+    showToast("Choose a PNG or JPEG logo. SVG and other image formats are not supported yet.", "error");
+    watermarkFileInput.value = "";
+    return;
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    showToast("The logo is too large. Choose an image smaller than 15 MB.", "error");
+    watermarkFileInput.value = "";
+    return;
+  }
+
+  try {
+    const bitmap = await createImageBitmap(file);
+    const pixelWidth = bitmap.width;
+    const pixelHeight = bitmap.height;
+    bitmap.close();
+    const imageBytes = new Uint8Array(await file.arrayBuffer());
+    const previewUrl = URL.createObjectURL(new Blob([imageBytes], { type: mimeType }));
+    watermarkUrls.add(previewUrl);
+
+    const pageViewport = documentState.pages[currentPage].page.getViewport({ scale: 1 });
+    const previous = watermarks.get(currentPage);
+    const maxWidthRatio = Math.min(
+      0.70,
+      (pageViewport.height * 0.65 * pixelWidth) / (pageViewport.width * pixelHeight)
+    );
+    const widthRatio = Math.min(previous?.widthRatio ?? 0.28, maxWidthRatio);
+    const width = pageViewport.width * widthRatio;
+    const height = width * pixelHeight / pixelWidth;
+    const centerX = previous ? previous.x + pageViewport.width * previous.widthRatio / 2 : pageViewport.width / 2;
+    const previousHeight = previous
+      ? pageViewport.width * previous.widthRatio * previous.pixelHeight / previous.pixelWidth
+      : 0;
+    const centerY = previous ? previous.y + previousHeight / 2 : pageViewport.height / 2;
+
+    saveUndoState();
+    watermarks.set(currentPage, {
+      imageBytes,
+      mimeType,
+      previewUrl,
+      fileName: file.name,
+      pixelWidth,
+      pixelHeight,
+      widthRatio,
+      x: clamp(centerX - width / 2, 0, pageViewport.width - width),
+      y: clamp(centerY - height / 2, 0, pageViewport.height - height),
+      opacity: previous?.opacity ?? 0.18
+    });
+    selectedId = null;
+    watermarkSelected = true;
+    updateUndoButton();
+    await refreshViewer();
+    showToast(previous ? "Company logo replaced on this page." : `Watermark added to page ${currentPage + 1}. Drag it to position it.`, "success");
+  } catch (error) {
+    showToast(error instanceof Error ? `The logo could not be loaded: ${error.message}` : "The logo could not be loaded.", "error");
+  } finally {
+    watermarkFileInput.value = "";
+  }
+}
+
+function releaseWatermarkUrls(): void {
+  for (const url of watermarkUrls) URL.revokeObjectURL(url);
+  watermarkUrls.clear();
+}
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.min(Math.max(value, minimum), maximum);
 }
 
 function currentDraft(): TextEdit | null {
@@ -289,7 +537,7 @@ function bindEditor(): void {
 
 function updateUndoButton(): void {
   $("#undo-button").toggleAttribute("disabled", undoStack.length === 0);
-  $("#reset-all-button").toggleAttribute("disabled", edits.size === 0);
+  $("#reset-all-button").toggleAttribute("disabled", edits.size === 0 && watermarks.size === 0);
 }
 
 function sampleTextColor(text: ExtractedText, scale: number): string | null {
@@ -319,7 +567,10 @@ function sampleTextColor(text: ExtractedText, scale: number): string | null {
 }
 
 function saveUndoState(): void {
-  undoStack.push(new Map(edits));
+  undoStack.push({
+    edits: new Map(edits),
+    watermarks: new Map([...watermarks].map(([page, watermark]) => [page, { ...watermark }]))
+  });
   if (undoStack.length > 50) undoStack.shift();
 }
 
@@ -342,20 +593,28 @@ function downloadBlob(bytes: Uint8Array, filename: string): void {
 
 $("#upload-button").addEventListener("click", () => fileInput.click());
 $("#empty-upload").addEventListener("click", () => fileInput.click());
+$("#watermark-button").addEventListener("click", () => watermarkFileInput.click());
 fileInput.addEventListener("change", () => void openFile(fileInput.files?.[0]));
+watermarkFileInput.addEventListener("change", () => void addOrReplaceWatermark(watermarkFileInput.files?.[0]));
 $("#undo-button").addEventListener("click", () => {
   const previous = undoStack.pop();
   if (!previous) return;
   edits.clear();
-  for (const [key, value] of previous) edits.set(key, value);
+  for (const [key, value] of previous.edits) edits.set(key, value);
+  watermarks.clear();
+  for (const [page, watermark] of previous.watermarks) watermarks.set(page, watermark);
+  selectedId = null;
+  watermarkSelected = false;
   updateUndoButton();
   void refreshViewer();
 });
 $("#reset-all-button").addEventListener("click", () => {
-  if (!edits.size) return;
+  if (!edits.size && !watermarks.size) return;
   saveUndoState();
   edits.clear();
+  watermarks.clear();
   selectedId = null;
+  watermarkSelected = false;
   updateUndoButton();
   void refreshViewer();
 });
@@ -366,7 +625,7 @@ $("#download-button").addEventListener("click", async () => {
   button.textContent = "Preparing…";
   try {
     const textById = new Map(documentState.pages.flatMap((page) => page.text.map((text) => [text.id, text] as const)));
-    const result = await exportPdf(documentState.bytes, edits, textById);
+    const result = await exportPdf(documentState.bytes, edits, textById, watermarks);
     const outputName = documentState.name.replace(/\.pdf$/i, "") + "-edited.pdf";
     downloadBlob(result.bytes, outputName);
     if (result.warnings.length) showToast(result.warnings.join(" "), "info");

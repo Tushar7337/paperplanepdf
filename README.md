@@ -38,7 +38,13 @@ Create a Pages project from this repository and set:
 
 The included GitHub Actions workflow deploys the `main` branch on every push. In the repository settings, set **Pages → Build and deployment → Source** to **GitHub Actions**. The build uses `/paperplanepdf/` as Vite's base path. For a differently named repository, update the `VITE_BASE_PATH` in `.github/workflows/deploy.yml`.
 
-## Version 1 limits
+## Version 2: company logo watermark
+
+After opening a PDF, choose **Logo** to add a PNG or JPEG logo to the current page. The preview starts centered; drag it on the page to position it, then use the right panel to change its size and opacity. **Replace logo** swaps the current page's image while keeping its placement and styling where possible. Download exports the watermark into the PDF. On multi-page documents, add or replace the watermark on each page separately.
+
+Logo images are processed in the browser and are never uploaded.
+
+## Text-editing limits
 
 - The editor replaces text by painting a white rectangle over the original and drawing new text. It does not remove original text from a PDF's content stream, and the original text may remain recoverable by copying/searching the document.
 - Existing embedded fonts are not extracted for reuse. Helvetica, Times, and Courier variants use pdf-lib's standard fonts; other fonts fall back to the bundled Roboto family. The app warns when it detects a substitution.
