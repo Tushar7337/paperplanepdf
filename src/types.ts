@@ -13,6 +13,8 @@ export interface ExtractedText {
   fontSize: number;
   fontFamily: string;
   fontName: string;
+  fontFaceName: string;
+  fontData?: Uint8Array;
   color: string;
   bold: boolean;
   italic: boolean;

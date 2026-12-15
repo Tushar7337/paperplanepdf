@@ -94,6 +94,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .close-selection { width: 25px; height: 25px; display: grid; place-items: center; border: 0; background: transparent; color: #989faa; font-size: 20px; border-radius: 6px; }
 .close-selection:hover { background: #f2f3f6; color: var(--ink); }
 .field-label { display: block; color: #5c6470; font-size: 10px; font-weight: 600; margin-bottom: 7px; }
+.enter-hint { float: right; color: #a0a6af; font-size: 9px; font-weight: 400; }
 .text-input, .select-input, .size-input-wrap, .color-input-wrap { width: 100%; border: 1px solid #e4e6eb; border-radius: 7px; background: #fff; color: #353b44; }
 .text-input { display: block; resize: vertical; min-height: 73px; padding: 9px 10px; font-size: 11px; line-height: 1.55; outline: 0; margin-bottom: 17px; }
 .text-input:focus, .select-input:focus, .size-input-wrap:focus-within, .color-input-wrap:focus-within { border-color: #a9a0f4; box-shadow: 0 0 0 3px #6754e812; }

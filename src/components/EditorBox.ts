@@ -15,11 +15,11 @@ export function editorMarkup(text: ExtractedText | null, edit: TextEdit | undefi
   return `
     <div class="panel-content">
       <div class="panel-topline"><span class="panel-eyebrow">EDIT TEXT</span><button class="close-selection" id="clear-selection" type="button" aria-label="Clear selection">×</button></div>
-      <label class="field-label" for="edit-text">Text content</label>
+      <label class="field-label" for="edit-text">Text content <span class="enter-hint">Press Enter to apply</span></label>
       <textarea class="text-input" id="edit-text" rows="3" spellcheck="false">${escapeHtml(value)}</textarea>
       <div class="field-label font-label">Font</div>
       <select class="select-input" id="font-family">
-        ${fontOptions(fontFamily)}
+        ${fontOptions(fontFamily, Boolean(text.fontData?.byteLength))}
       </select>
       <div class="field-row">
         <label class="field-group"><span class="field-label">Size</span><span class="size-input-wrap"><input id="font-size" type="number" min="1" max="200" step="0.5" value="${fontSize.toFixed(1)}"><span>pt</span></span></label>
@@ -40,9 +40,9 @@ export function editorMarkup(text: ExtractedText | null, edit: TextEdit | undefi
     </div>`;
 }
 
-function fontOptions(current: string): string {
+function fontOptions(current: string, hasEmbeddedFont: boolean): string {
   const options = [
-    { value: current, label: `${current} (closest match)` },
+    { value: current, label: `${current} (${hasEmbeddedFont ? "PDF font" : "closest match"})` },
     { value: "Helvetica", label: "Helvetica" },
     { value: "Times Roman", label: "Times New Roman" },
     { value: "Courier", label: "Courier" }

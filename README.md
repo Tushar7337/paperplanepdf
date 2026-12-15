@@ -14,7 +14,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. Choose or drop a PDF, click a text run, edit its content or basic styling, then use **Apply changes** and **Download PDF**.
+Open the local URL printed by Vite. Choose or drop a PDF, click a text run, edit its content or basic styling, press **Enter** or click **Apply changes**, then download the PDF.
 
 ## Build and preview
 
@@ -47,8 +47,8 @@ Logo images are processed in the browser and are never uploaded.
 ## Text-editing limits
 
 - The editor replaces text by painting a white rectangle over the original and drawing new text. It does not remove original text from a PDF's content stream, and the original text may remain recoverable by copying/searching the document.
-- Existing embedded fonts are not extracted for reuse. Helvetica, Times, and Courier variants use pdf-lib's standard fonts; other fonts fall back to the bundled Roboto family. The app warns when it detects a substitution.
-- Replacement font metrics and color are approximations. The cover is white and may not blend with colored or textured backgrounds. Long text stays on one line and can overlap nearby content.
+- Embedded fonts are reused when PDF.js can extract them and they contain the replacement characters. Missing subset glyphs use a standard or bundled Roboto fallback, with a warning.
+- Replacement font metrics and color are approximations when a fallback is needed. The cover is white and may not blend with colored or textured backgrounds. Long text stays on one line and can overlap nearby content.
 - Scanned/image-only documents have no selectable text. Password-protected PDFs cannot be opened. Complex scripts are unsupported; Latin text is the intended scope.
 - Latin characters supported by the selected font can be edited. Missing glyphs produce a clear export error.
 

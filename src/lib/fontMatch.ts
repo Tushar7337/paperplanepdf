@@ -52,8 +52,25 @@ export async function matchFont(
   requestedFamily: string,
   bold: boolean,
   italic: boolean,
-  replacementText: string
+  replacementText: string,
+  originalFontData?: Uint8Array
 ): Promise<FontChoice> {
+  let embeddedFallbackWarning: string | undefined;
+  if (originalFontData?.byteLength && requestedFamily.toLowerCase() === originalName.toLowerCase()) {
+    try {
+      const sourceFont = fontkit.create(originalFontData);
+      if (hasMissingGlyphs(sourceFont.characterSet, replacementText)) {
+        embeddedFallbackWarning = `The embedded subset of "${originalName}" lacks one or more replacement glyphs.`;
+      } else {
+        document.registerFontkit(fontkit);
+        const font = await document.embedFont(originalFontData, { subset: true });
+        return { font, displayName: originalName };
+      }
+    } catch {
+      embeddedFallbackWarning = `The embedded font "${originalName}" could not be reused.`;
+    }
+  }
+
   const family = requestedFamily.toLowerCase() === originalName.toLowerCase() ? originalName : requestedFamily;
   const standardFont = chooseStandardFont(family, bold, italic);
   if (standardFont) {
@@ -62,7 +79,9 @@ export async function matchFont(
     return {
       font,
       displayName: standardFont,
-      warning: originalIsEquivalent ? undefined : `“${originalName}” is approximated with ${standardFont}.`
+      warning: embeddedFallbackWarning
+        ? `${embeddedFallbackWarning} Using ${standardFont} instead.`
+        : (originalIsEquivalent ? undefined : `"${originalName}" is approximated with ${standardFont}.`)
     };
   }
 
@@ -71,17 +90,19 @@ export async function matchFont(
   const font = await document.embedFont(bytes, { subset: true });
   const normalized = originalName.replace(/^[A-Z]{6}\+/, "");
   const substitute = `Roboto${bold ? " Bold" : ""}${italic ? " Italic" : ""}`;
-  if (unsupportedGlyphs(bytes, replacementText)) {
+  if (hasMissingGlyphs(fontkit.create(bytes).characterSet, replacementText)) {
     throw new Error(`The bundled ${substitute} font does not contain every character in the replacement text.`);
   }
   return {
     font,
     displayName: substitute,
-    warning: `“${normalized}” is not embedded as an editable font. Using ${substitute} instead.`
+    warning: embeddedFallbackWarning
+      ? `${embeddedFallbackWarning} Using ${substitute} instead.`
+      : `"${normalized}" is not embedded as an editable font. Using ${substitute} instead.`
   };
 }
 
-function unsupportedGlyphs(bytes: Uint8Array, text: string): boolean {
-  const characterSet = new Set(fontkit.create(bytes).characterSet);
-  return [...text].some((character) => !characterSet.has(character.codePointAt(0) || 0));
+function hasMissingGlyphs(characterSet: number[], text: string): boolean {
+  const codePoints = new Set(characterSet);
+  return [...text].some((character) => character !== " " && !codePoints.has(character.codePointAt(0) || 0));
 }

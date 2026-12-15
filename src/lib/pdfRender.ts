@@ -7,7 +7,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 export async function loadPdf(file: File): Promise<PdfDocumentState> {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const loadingTask = pdfjs.getDocument({ data: bytes.slice() });
+  const loadingTask = pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true });
   const pdf = await loadingTask.promise;
   const pages: PageData[] = [];
 

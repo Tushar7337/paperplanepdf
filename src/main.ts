@@ -253,7 +253,7 @@ function renderEditedText(texts: ExtractedText[], scale: number): void {
     display.style.top = `${text.y * scale}px`;
     display.style.minWidth = `${Math.max(text.width * scale, 6)}px`;
     display.style.minHeight = `${text.height * scale}px`;
-    display.style.fontFamily = cssFontFamily(edit.fontFamily);
+    display.style.fontFamily = cssFontFamily(edit.fontFamily, text);
     display.style.fontSize = `${edit.fontSize * scale}px`;
     display.style.color = edit.color;
     display.style.fontWeight = edit.bold ? "700" : "400";
@@ -440,7 +440,7 @@ function bindEditor(): void {
     input.style.top = `${text.y * zoom}px`;
     input.style.width = `${Math.max(text.width * zoom, 90)}px`;
     input.style.height = `${Math.max(text.height * zoom, 26)}px`;
-    input.style.fontFamily = cssFontFamily(draft.fontFamily);
+    input.style.fontFamily = cssFontFamily(draft.fontFamily, text);
     input.style.fontSize = `${draft.fontSize * zoom}px`;
     input.style.color = draft.color;
     input.style.fontWeight = draft.bold ? "700" : "400";
@@ -451,7 +451,7 @@ function bindEditor(): void {
       updateComplexWarning(input.value);
     });
     input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
+      if (event.key === "Enter" && !event.isComposing) {
         event.preventDefault();
         $("#apply-edit").click();
       }
@@ -475,6 +475,18 @@ function bindEditor(): void {
     updateInline();
     updateOverflowWarning();
     updateComplexWarning(editTextarea.value);
+  });
+  editTextarea.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      $("#apply-edit").click();
+    }
+  });
+  fontSizeInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      $("#apply-edit").click();
+    }
   });
   fontSelect.addEventListener("change", updateInline);
   fontSizeInput.addEventListener("input", updateInline);
@@ -530,7 +542,7 @@ function bindEditor(): void {
   updateInline();
   updateOverflowWarning();
   updateComplexWarning(editTextarea.value);
-  const fontIsKnown = /helvetica|times|courier/i.test(text.fontName);
+  const fontIsKnown = Boolean(text.fontData?.byteLength) || /helvetica|times|courier/i.test(text.fontName);
   $("#font-warning").textContent = fontIsKnown ? "" : `Original font “${text.fontName.replace(/^[A-Z]{6}\+/, "")}” may be substituted when exporting.`;
   $("#font-warning").classList.toggle("hidden", fontIsKnown);
 }
@@ -574,7 +586,14 @@ function saveUndoState(): void {
   if (undoStack.length > 50) undoStack.shift();
 }
 
-function cssFontFamily(value: string): string {
+function cssFontFamily(value: string, original?: ExtractedText): string {
+  if (original && value.toLowerCase() === original.fontName.toLowerCase()) {
+    return `"${original.fontFaceName.replace(/["\\]/g, "")}", ${cssFallback(value)}`;
+  }
+  return cssFallback(value);
+}
+
+function cssFallback(value: string): string {
   if (/times/i.test(value)) return '"Times New Roman", Georgia, serif';
   if (/courier|mono/i.test(value)) return '"Courier New", monospace';
   if (/helvetica|arial|sans/i.test(value)) return 'Arial, Helvetica, sans-serif';

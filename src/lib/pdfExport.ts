@@ -29,14 +29,22 @@ export async function exportPdf(
     const original = textById.get(id);
     if (!original) continue;
     const page = pages[original.pageIndex];
-    const fontChoice = await matchFont(document, original.fontName, edit.fontFamily, edit.bold, edit.italic, edit.text);
+    const fontChoice = await matchFont(
+      document,
+      original.fontName,
+      edit.fontFamily,
+      edit.bold,
+      edit.italic,
+      edit.text,
+      original.fontData
+    );
     if (fontChoice.warning) warnings.add(fontChoice.warning);
     const [red, green, blue] = hexToRgb(edit.color);
     const fontSize = Math.max(1, edit.fontSize);
     try {
       fontChoice.font.widthOfTextAtSize(edit.text, fontSize);
     } catch {
-      throw new Error(`The selected font cannot encode all characters in “${edit.text}”. Try a different font or simplify the text.`);
+      throw new Error(`The selected font cannot encode all characters in "${edit.text}". Try a different font or simplify the text.`);
     }
     const width = Math.max(original.width, fontChoice.font.widthOfTextAtSize(edit.text, fontSize));
     const baselineY = original.transform[5];
@@ -58,7 +66,7 @@ export async function exportPdf(
       color: rgb(red, green, blue)
     });
     if (fontChoice.font.widthOfTextAtSize(edit.text, fontSize) > original.width) {
-      warnings.add(`“${edit.text}” is wider than the original text area and may overlap nearby content.`);
+      warnings.add(`"${edit.text}" is wider than the original text area and may overlap nearby content.`);
     }
   }
 
