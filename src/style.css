@@ -49,6 +49,28 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .icon-button:hover:not(:disabled) { border-color: #c9c4fa; color: var(--purple); background: #f8f7ff; }
 .zoom-value { color: #626b76; font-size: 11px; min-width: 37px; text-align: center; font-variant-numeric: tabular-nums; }
 
+#app.document-mode #watermark-button,
+#app.document-mode #undo-button,
+#app.document-mode #reset-all-button,
+#app.document-mode .toolbar-divider,
+#app.document-mode #zoom-out,
+#app.document-mode #zoom-in,
+#app.document-mode #zoom-value { display: none; }
+.document-editor { height: calc(100vh - 66px); overflow: auto; padding: 28px 20px 46px; background: #f1f2f5; }
+.document-editor-header, .document-editor-footer { width: min(780px, 100%); margin: 0 auto; }
+.document-editor-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 15px; }
+.document-mode-eyebrow { color: var(--purple); font-size: 9px; font-weight: 700; letter-spacing: .12em; }
+.document-editor-heading h1 { margin: 5px 0 0; color: #343a44; font-size: 20px; }
+.document-editor-actions { display: flex; align-items: center; gap: 12px; }
+.document-word-count { color: #7d8590; font-size: 10px; white-space: nowrap; }
+.document-mode-warning { margin: 0 0 9px; padding: 10px 12px; border: 1px solid #f0dfb6; border-radius: 7px; color: #765d2b; background: #fffaf0; font-size: 10px; line-height: 1.55; }
+.document-mode-hint { margin: 0 0 13px; color: #858d97; font-size: 10px; }
+.document-paper-wrap { width: 100%; }
+.document-paper { display: block; width: min(780px, 100%); min-height: min(760px, calc(100vh - 300px)); margin: 0 auto 18px; padding: 66px 78px; resize: vertical; border: 0; border-radius: 2px; outline: 0; color: #252a31; background: white; box-shadow: 0 3px 18px #2530471a, 0 0 1px #25304725; font: 16px/1.7 Georgia, "Times New Roman", serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+.document-paper:focus { box-shadow: 0 0 0 2px #7562f044, 0 5px 20px #2530471a; }
+.document-editor-footer { color: #8b929c; font-size: 10px; text-align: center; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
 .workspace { height: calc(100vh - 66px); min-height: 490px; display: grid; grid-template-columns: 196px minmax(0, 1fr) 286px; }
 .sidebar { background: #fbfbfc; border-right: 1px solid var(--line); overflow-y: auto; padding: 22px 18px; }
 .sidebar-heading { color: #59616c; font-size: 11px; font-weight: 700; letter-spacing: .04em; display: flex; justify-content: space-between; align-items: center; margin: 1px 3px 17px; }
@@ -161,6 +183,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .sidebar { padding: 18px 8px; }
   .thumbnail { width: 125px; }
   .panel-content { padding: 19px 15px; }
+  .document-paper { padding: 56px 54px; }
 }
 @media (max-width: 760px) {
   .topbar { height: 58px; padding: 0 12px; }
@@ -168,6 +191,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .brand-mark { width: 25px; height: 25px; }
   .topbar-actions { gap: 5px; }
   .topbar-actions .button { padding: 0 9px; font-size: 10px; height: 33px; }
+  .topbar-actions #document-mode-button { font-size: 0; width: 34px; padding: 0; }
+  .topbar-actions #document-mode-button .button-icon { font-size: 16px; margin: 0; }
   .topbar-actions #undo-button { font-size: 0; width: 34px; padding: 0; }
   .topbar-actions #undo-button .button-icon { font-size: 16px; margin: 0; }
   .toolbar-divider { margin: 0 1px; }
@@ -180,13 +205,19 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .viewer-scroll { padding: 14px 12px 45px; }
   .page-navigation { flex-basis: 41px; }
   .privacy-note { height: 31px; }
+  .document-editor { height: calc(100vh - 58px); padding: 18px 12px 32px; }
+  .document-editor-heading { align-items: flex-start; }
+  .document-editor-heading h1 { font-size: 17px; }
+  .document-editor-actions { align-items: flex-end; flex-direction: column-reverse; gap: 7px; }
+  .document-editor-actions .button { height: 32px; padding: 0 9px; font-size: 9px; }
+  .document-paper { min-height: calc(100vh - 300px); padding: 34px 25px; font-size: 14px; }
 }
 @media (max-width: 440px) {
   .topbar { padding: 0 8px; }
   .brand { gap: 6px; font-size: 13px; }
   .topbar-actions { gap: 3px; }
   .topbar-actions .button { padding: 0 7px; }
-  .topbar-actions #upload-button, .topbar-actions #watermark-button, .topbar-actions #reset-all-button, .topbar-actions #download-button { width: 32px; padding: 0; font-size: 0; }
+  .topbar-actions #upload-button, .topbar-actions #document-mode-button, .topbar-actions #watermark-button, .topbar-actions #reset-all-button, .topbar-actions #download-button { width: 32px; padding: 0; font-size: 0; }
   .topbar-actions .button-icon { font-size: 16px; margin: 0; }
   .toolbar-divider, #zoom-out, #zoom-in { display: none; }
 }

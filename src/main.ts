@@ -1,4 +1,5 @@
 import "./style.css";
+import { documentEditorMarkup } from "./components/DocumentEditor";
 import { editorMarkup } from "./components/EditorBox";
 import { renderTextLayer } from "./components/TextLayer";
 import { toolbarMarkup } from "./components/Toolbar";
@@ -6,6 +7,7 @@ import { renderThumbnails } from "./components/Thumbnails";
 import { viewerMarkup } from "./components/Viewer";
 import { watermarkPanelMarkup } from "./components/WatermarkPanel";
 import { exportPdf } from "./lib/pdfExport";
+import { buildReflowedDocument, exportReflowedPdf } from "./lib/documentMode";
 import { renderPage, loadPdf } from "./lib/pdfRender";
 import { containsComplexScript } from "./lib/textExtract";
 import type { ExtractedText, PdfDocumentState, TextEdit, Watermark } from "./types";
@@ -13,7 +15,7 @@ import type { ExtractedText, PdfDocumentState, TextEdit, Watermark } from "./typ
 const root = document.querySelector<HTMLDivElement>("#app");
 if (!root) throw new Error("App root element is missing.");
 
-root.innerHTML = `${toolbarMarkup()}${viewerMarkup()}<div class="toast hidden" id="toast" role="status"></div>`;
+root.innerHTML = `${toolbarMarkup()}${viewerMarkup()}${documentEditorMarkup()}<div class="toast hidden" id="toast" role="status"></div>`;
 
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
@@ -31,6 +33,9 @@ const loadingState = $("#loading-state");
 const viewerScroll = $("#viewer-scroll");
 const toast = $("#toast");
 const settingsPanel = $("#settings-panel");
+const workspace = $(".workspace");
+const documentEditor = $("#document-editor");
+const documentTextInput = $("#document-text") as HTMLTextAreaElement;
 const watermarkFileInput = $("#watermark-file-input") as HTMLInputElement;
 const edits = new Map<string, TextEdit>();
 const watermarks = new Map<number, Watermark>();
@@ -44,6 +49,8 @@ let documentState: PdfDocumentState | null = null;
 let currentPage = 0;
 let selectedId: string | null = null;
 let watermarkSelected = false;
+let documentModeActive = false;
+let documentDraft: string | null = null;
 let zoom = 1;
 let toastTimer = 0;
 
@@ -68,6 +75,42 @@ function showToast(message: string, type: "error" | "success" | "info" = "info")
   toastTimer = window.setTimeout(() => toast.classList.add("hidden"), 5500);
 }
 
+function updateDocumentWordCount(value: string): void {
+  const wordCount = value.trim() ? value.trim().split(/\s+/u).length : 0;
+  $("#document-word-count").textContent = `${wordCount} ${wordCount === 1 ? "word" : "words"}`;
+}
+
+function setDocumentMode(active: boolean): void {
+  if (active && !documentState) return;
+  if (active && documentDraft === null) {
+    documentDraft = buildReflowedDocument(documentState!.pages, edits);
+  }
+  if (active && !documentDraft?.trim()) {
+    showToast("This PDF has no selectable text to reflow. Scanned documents are not supported in document mode.", "error");
+    return;
+  }
+
+  documentModeActive = active;
+  $("#app").classList.toggle("document-mode", active);
+  workspace.classList.toggle("hidden", active);
+  documentEditor.classList.toggle("hidden", !active);
+  const button = $("#document-mode-button");
+  button.setAttribute("aria-pressed", String(active));
+  button.innerHTML = active
+    ? '<span class="button-icon">▧</span> PDF layout'
+    : '<span class="button-icon">▤</span> Edit as document';
+  const downloadButton = $("#download-button");
+  downloadButton.innerHTML = active
+    ? '<span class="button-icon">↓</span> Download reflowed PDF'
+    : '<span class="button-icon">↓</span> Download PDF';
+  if (active && documentDraft !== null) {
+    documentTextInput.value = documentDraft;
+    updateDocumentWordCount(documentDraft);
+    documentTextInput.focus();
+  }
+  updateUndoButton();
+}
+
 async function openFile(file: File | undefined): Promise<void> {
   if (!file) return;
   if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
@@ -75,6 +118,9 @@ async function openFile(file: File | undefined): Promise<void> {
     return;
   }
 
+  setDocumentMode(false);
+  documentDraft = null;
+  $("#document-mode-button").setAttribute("disabled", "true");
   setBusy(true);
   $("#upload-button").setAttribute("disabled", "true");
   try {
@@ -90,6 +136,10 @@ async function openFile(file: File | undefined): Promise<void> {
     updateUndoButton();
     $("#page-count").textContent = `${loaded.pdf.numPages}`;
     $("#download-button").removeAttribute("disabled");
+    $("#document-mode-button").toggleAttribute(
+      "disabled",
+      loaded.pages.every((page) => page.text.length === 0)
+    );
     $("#watermark-button").removeAttribute("disabled");
     $("#undo-button").setAttribute("disabled", "true");
     $("#page-count").setAttribute("aria-label", `${loaded.pdf.numPages} pages`);
@@ -103,6 +153,8 @@ async function openFile(file: File | undefined): Promise<void> {
     }
   } catch (error) {
     documentState = null;
+    documentDraft = null;
+    $("#document-mode-button").setAttribute("disabled", "true");
     releaseWatermarkUrls();
     watermarks.clear();
     undoStack.length = 0;
@@ -548,7 +600,7 @@ function bindEditor(): void {
 }
 
 function updateUndoButton(): void {
-  $("#undo-button").toggleAttribute("disabled", undoStack.length === 0);
+  $("#undo-button").toggleAttribute("disabled", documentModeActive || undoStack.length === 0);
   $("#reset-all-button").toggleAttribute("disabled", edits.size === 0 && watermarks.size === 0);
 }
 
@@ -612,6 +664,18 @@ function downloadBlob(bytes: Uint8Array, filename: string): void {
 
 $("#upload-button").addEventListener("click", () => fileInput.click());
 $("#empty-upload").addEventListener("click", () => fileInput.click());
+$("#document-mode-button").addEventListener("click", () => setDocumentMode(!documentModeActive));
+$("#reset-document-button").addEventListener("click", () => {
+  if (!documentState) return;
+  documentDraft = buildReflowedDocument(documentState.pages, edits);
+  documentTextInput.value = documentDraft;
+  updateDocumentWordCount(documentDraft);
+  showToast("Restored extracted PDF text.", "success");
+});
+documentTextInput.addEventListener("input", () => {
+  documentDraft = documentTextInput.value;
+  updateDocumentWordCount(documentDraft);
+});
 $("#watermark-button").addEventListener("click", () => watermarkFileInput.click());
 fileInput.addEventListener("change", () => void openFile(fileInput.files?.[0]));
 watermarkFileInput.addEventListener("change", () => void addOrReplaceWatermark(watermarkFileInput.files?.[0]));
@@ -643,6 +707,18 @@ $("#download-button").addEventListener("click", async () => {
   button.setAttribute("disabled", "true");
   button.textContent = "Preparing…";
   try {
+    if (documentModeActive) {
+      const text = documentDraft || "";
+      if (containsComplexScript(text)) {
+        throw new Error("Arabic and Devanagari text may not render correctly in document mode. Use PDF layout mode for this document.");
+      }
+      const firstPage = documentState.pages[0]?.page.getViewport({ scale: 1 });
+      if (!firstPage) throw new Error("The PDF page size could not be read.");
+      const bytes = await exportReflowedPdf(text, { width: firstPage.width, height: firstPage.height }, import.meta.env.BASE_URL);
+      downloadBlob(bytes, documentState.name.replace(/\.pdf$/i, "") + "-reflowed.pdf");
+      showToast("Your reflowed PDF is ready to download.", "success");
+      return;
+    }
     const textById = new Map(documentState.pages.flatMap((page) => page.text.map((text) => [text.id, text] as const)));
     const result = await exportPdf(documentState.bytes, edits, textById, watermarks);
     const outputName = documentState.name.replace(/\.pdf$/i, "") + "-edited.pdf";
@@ -652,7 +728,9 @@ $("#download-button").addEventListener("click", async () => {
   } catch (error) {
     showToast(error instanceof Error ? error.message : "The PDF could not be exported.", "error");
   } finally {
-    button.innerHTML = '<span class="button-icon">↓</span> Download PDF';
+    button.innerHTML = documentModeActive
+      ? '<span class="button-icon">↓</span> Download reflowed PDF'
+      : '<span class="button-icon">↓</span> Download PDF';
     button.removeAttribute("disabled");
   }
 });

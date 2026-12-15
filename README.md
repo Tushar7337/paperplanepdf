@@ -16,6 +16,8 @@ npm run dev
 
 Open the local URL printed by Vite. Choose or drop a PDF, click a text run, edit its content or basic styling, press **Enter** or click **Apply changes**, then download the PDF.
 
+For a text-first alternative, choose **Edit as document** after opening a PDF. This reflows extracted text into an in-browser editor and exports a newly paginated PDF. It does not create a DOCX file or preserve the source layout. See [DOCUMENT_MODE_WORKFLOW.md](./DOCUMENT_MODE_WORKFLOW.md).
+
 ## Build and preview
 
 ```sh
@@ -51,5 +53,6 @@ Logo images are processed in the browser and are never uploaded.
 - Replacement font metrics and color are approximations when a fallback is needed. The cover is white and may not blend with colored or textured backgrounds. Long text stays on one line and can overlap nearby content.
 - Scanned/image-only documents have no selectable text. Password-protected PDFs cannot be opened. Complex scripts are unsupported; Latin text is the intended scope.
 - Latin characters supported by the selected font can be edited. Missing glyphs produce a clear export error.
+- Document mode is text-only. Images, logos, columns, and original styling are not carried into its reflowed PDF; use PDF layout mode when preserving appearance matters.
 
 All document processing happens on the user's device. A static host serves only the application files.
